@@ -38,10 +38,14 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: ZedWorkspaces
       - name: Publish tagged build
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" Flow.Launcher.Plugin.ZedWorkspaces.zip --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        shell: bash
+        run: |
+          gh release create "$GITHUB_REF_NAME" Flow.Launcher.Plugin.ZedWorkspaces.zip Save-LegacyHistory.ps1 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file RELEASE_NOTES.md

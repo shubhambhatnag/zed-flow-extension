@@ -37,6 +37,6 @@ internal static class WorkspaceDatabase
             if (!unique.TryGetValue(key, out var previous) || rawPath.Length < previous.Path.Length)
                 unique[key] = workspace;
         }
-        return unique.Values.OrderBy(w => w.Name.ToLowerInvariant(), StringComparer.Ordinal).ToList();
+        return unique.Values.OrderBy(w => WorkspaceText.Lower(w.Name), StringComparer.Ordinal).ToList();
     }
 }

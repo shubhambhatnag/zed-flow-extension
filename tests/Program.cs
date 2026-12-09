@@ -19,6 +19,10 @@ internal static class Program
         {
             TestPlugin(temp);
             TestHistory(temp);
+            Equal("i\u0307stanbul", WorkspaceText.Lower("İstanbul"), "Python dotted-I history key");
+            Equal("Ος", WorkspaceText.Capitalize("ΟΣ"), "Python final sigma");
+            Equal("Sseta", WorkspaceText.Capitalize("ßeta"), "Python sharp-S title");
+            Equal("Ffile", WorkspaceText.Capitalize("ﬃle"), "Python ligature title");
             Console.WriteLine($"Passed {checks} parity checks.");
         }
         finally
@@ -47,6 +51,10 @@ internal static class Program
         }
 
         Equal("AppData/Local/Zed/db/0-stable/db.sqlite", settings.DbFilePath, "default path");
+        var migrated = JsonSerializer.Deserialize<Settings>("""{"dbFilePath":"AppData/Local/Zed/db/0-nightly/db.sqlite"}""")!;
+        Equal("AppData/Local/Zed/db/0-nightly/db.sqlite", migrated.DbFilePath, "Python settings key");
+        Equal(settings.DbFilePath, JsonSerializer.Deserialize<Settings>("""{"dbFilePath":null}""")!.DbFilePath, "null legacy setting");
+        Equal("Zed Workspaces", typeof(Settings).Assembly.GetName().Name, "original Flow settings folder");
         var ui = (StackPanel)((UserControl)plugin.CreateSettingPanel()).Content;
         var input = ui.Children.OfType<TextBox>().Single();
         Equal(settings.DbFilePath, input.Text, "settings field");

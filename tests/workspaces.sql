@@ -1,4 +1,4 @@
-CREATE TABLE remote_connections (id INTEGER PRIMARY KEY, kind TEXT, host TEXT, user TEXT, port INTEGER);
+CREATE TABLE remote_connections (id INTEGER PRIMARY KEY, kind TEXT, host TEXT, user TEXT, port INTEGER) STRICT;
 CREATE TABLE workspaces (workspace_id INTEGER PRIMARY KEY, paths, remote_connection_id INTEGER);
 
 INSERT INTO remote_connections VALUES

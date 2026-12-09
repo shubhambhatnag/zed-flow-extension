@@ -6,7 +6,7 @@ Type **z** to list your Zed workspaces or **z** followed by part of a path to fi
 
 ## Requirements and installation
 
-The C# plugin runs inside Flow Launcher 2.0 or later on Windows. Flow provides the .NET runtime and Windows provides SQLite. The Zed CLI must be available as `zed` on Windows for local and SSH projects and inside the default WSL distribution for WSL projects.
+The C# plugin runs inside Flow Launcher 2.0 or later on Windows. Flow provides the .NET runtime. The plugin includes SQLite for Windows x64, x86, and ARM64 so it can read the strict tables in Zed's database on older Windows installations. The Zed CLI must be available as `zed` on Windows for local and SSH projects and inside the default WSL distribution for WSL projects.
 
 **Upgrading from Python with existing recents:** Run `./Save-LegacyHistory.ps1` in PowerShell before updating. The Python build kept `last_opened.json` inside the versioned plugin folder, which Flow deletes during an update. The script copies it into the plugin settings folder and keeps any history already there. For portable Flow, pass `-UserData 'C:\path\to\UserData'`. The existing database path and customized keyword carry over automatically.
 
@@ -25,4 +25,4 @@ Each query reads Zed's SQLite database in read-only mode. Go to **Settings → P
 
 On Windows with the .NET 9 SDK, run `./build.ps1` from PowerShell. It runs the parity checks and writes the installable ZIP to `artifacts/Flow.Launcher.Plugin.ZedWorkspaces.zip`.
 
-Pull requests and pushes to main run the same checks and produce a downloadable workflow artifact. To publish, set `Version` in `plugin.json`, commit the change, and push its matching tag (for this version, `v2.0.0`). The workflow attaches the tested ZIP to the GitHub release. The existing Plugin Store entry follows the same plugin ID and release asset. Flow's manifest updater checks GitHub about every three hours. CDN propagation can take longer. [Flow Launcher store and update guide](https://github.com/Flow-Launcher/Flow.Launcher.PluginsManifest#plugin-updates)
+Pull requests and pushes to main run the same checks and produce a downloadable workflow artifact. Set a new numeric `Version` in `plugin.json` for each distributed build so Flow offers it to earlier testers. Update `RELEASE_NOTES.md` and push the matching tag (for example, `v2.0.1`). The workflow publishes the tested ZIP and optional history helper. Flow's store checks GitHub's latest stable release about every three hours and follows the existing plugin ID and ZIP filename. CDN propagation can take longer. [Flow Launcher store and update guide](https://github.com/Flow-Launcher/Flow.Launcher.PluginsManifest#plugin-updates)
