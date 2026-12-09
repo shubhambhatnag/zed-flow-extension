@@ -1,22 +1,28 @@
-# Zed Workspaces extension for Flow Launcher
+# Zed Workspaces for Flow Launcher
 
-This extension provides workspace search functionality for Zed within Flow Launcher with the default keyword 'z'.
+Type **z** to list your Zed workspaces or **z** followed by part of a path to filter them. Press Enter to open a result. Shift+Enter or right-click offers **Open in Zed**. The most recently opened workspaces appear first, followed by the remaining projects in name order.
 
-This extension supports:
-- **Windows local workspaces**
-- **WSL workspaces**
-- **SSH remote workspaces**
-- **Ability to add custom DB path in Flow Settings (If you use Nightly or Preview)**
+![Zed workspace search in Flow Launcher](./assets/search-example-fix.png)
 
-![image](./assets/search-example-fix.png)
+## Requirements and installation
 
-## How it works
+The C# plugin runs inside Flow Launcher 2.0 or later on Windows. Flow provides the .NET runtime and Windows provides SQLite. The Zed CLI must be available as `zed` on Windows for local and SSH projects and inside the default WSL distribution for WSL projects.
 
-On Windows, Zed Stable stores workspace data in ```C:\Users\$USER\AppData\Local\Zed\db\0-stable\db.sqlite```.
+**Upgrading from Python with existing recents:** Run `./Save-LegacyHistory.ps1` in PowerShell before updating. The Python build kept `last_opened.json` inside the versioned plugin folder, which Flow deletes during an update. The script copies it into the plugin settings folder and keeps any history already there. For portable Flow, pass `-UserData 'C:\path\to\UserData'`. The existing database path and customized keyword carry over automatically.
 
-For each query, the plugin parses this sqlite file and serves requests with this data.
+Install a local build by entering `pm install C:\path\to\Flow.Launcher.Plugin.ZedWorkspaces.zip` in Flow. After publication, install **Zed Workspaces** from the Plugin Store, or use `pm update` for an installed copy.
 
+## Workspace behavior
 
+Each query reads Zed's SQLite database in read-only mode. Go to **Settings → Plugins → Zed Workspaces** to change **Zed Database File Path**. The default is `AppData/Local/Zed/db/0-stable/db.sqlite` relative to your home directory. Absolute paths and the `0-preview` and `0-nightly` directories also work.
 
+- Windows projects open in Zed. For a missing local path, Enter opens the file browser root. The context menu still passes the original path to Zed.
+- Paths starting with `/home/` or `/mnt/` open in the default WSL distribution. SSH metadata takes precedence and supplies the host, optional user and optional port.
+- Search ignores case. Normalization collapses slash, case, and trailing-separator variants. The shortest original spelling supplies the result. Duplicate paths across SSH hosts follow the same rule as v1.7.
+- The plugin remembers the last 100 distinct openings from either action. History lives in Flow's settings directory under `Plugins/Zed Workspaces/last_opened.json` and survives subsequent upgrades.
 
+## Build and release
 
+On Windows with the .NET 9 SDK, run `./build.ps1` from PowerShell. It runs the parity checks and writes the installable ZIP to `artifacts/Flow.Launcher.Plugin.ZedWorkspaces.zip`.
+
+Pull requests and pushes to main run the same checks and produce a downloadable workflow artifact. To publish, set `Version` in `plugin.json`, commit the change, and push its matching tag (for this version, `v2.0.0`). The workflow attaches the tested ZIP to the GitHub release. The existing Plugin Store entry follows the same plugin ID and release asset. Flow's manifest updater checks GitHub about every three hours. CDN propagation can take longer. [Flow Launcher store and update guide](https://github.com/Flow-Launcher/Flow.Launcher.PluginsManifest#plugin-updates)
