@@ -1,0 +1,104 @@
+[
+  {
+    "Title": "Remote one (SSH: devbox)",
+    "SubTitle": "/home/me/Remote One",
+    "Score": 2000,
+    "MenuTitle": "Open in Zed (SSH: devbox)"
+  },
+  {
+    "Title": "Camelcase",
+    "SubTitle": "C:\\Work\\CamelCASE",
+    "Score": 1000,
+    "MenuTitle": "Open in Zed (Windows)"
+  },
+  {
+    "Title": "C:\\",
+    "SubTitle": "C:\\",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (Windows)"
+  },
+  {
+    "Title": "\\\\server\\share\\",
+    "SubTitle": "\\\\server\\share\\",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (Windows)"
+  },
+  {
+    "Title": ".hidden",
+    "SubTitle": "C:\\dev\\.hidden",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (Windows)"
+  },
+  {
+    "Title": "Café",
+    "SubTitle": "C:\\Users\\équipe\\CAFÉ",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (Windows)"
+  },
+  {
+    "Title": "Data",
+    "SubTitle": "/opt/data",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (Windows)"
+  },
+  {
+    "Title": "Dupe",
+    "SubTitle": "C:\\dev\\dupe",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (Windows)"
+  },
+  {
+    "Title": "Folder",
+    "SubTitle": "C:\\dev\\folder\\.",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (Windows)"
+  },
+  {
+    "Title": "Foo & bar (WSL)",
+    "SubTitle": "/home/me/Foo & Bar",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (WSL)"
+  },
+  {
+    "Title": "Mixed (SSH: buildbox)",
+    "SubTitle": "/srv/MIXed",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (SSH: buildbox)"
+  },
+  {
+    "Title": "No-host (WSL)",
+    "SubTitle": "/home/me/no-host",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (WSL)"
+  },
+  {
+    "Title": "Other;one (SSH: devbox)",
+    "SubTitle": "/srv/other;one",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (SSH: devbox)"
+  },
+  {
+    "Title": "Shared",
+    "SubTitle": "C:\\parentA\\shared",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (Windows)"
+  },
+  {
+    "Title": "Shared",
+    "SubTitle": "D:\\parentB\\SHARED",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (Windows)"
+  },
+  {
+    "Title": "Some path (WSL)",
+    "SubTitle": "/mnt/c/Some Path",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (WSL)"
+  },
+  {
+    "Title": "User-only (SSH: devbox)",
+    "SubTitle": "/srv/user-only",
+    "Score": 0,
+    "MenuTitle": "Open in Zed (SSH: devbox)"
+  }
+]
