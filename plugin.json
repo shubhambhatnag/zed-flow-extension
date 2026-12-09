@@ -5,7 +5,7 @@
     "Name": "Zed Workspaces",
     "Description": "Allows search for Zed workspaces: local, WSL, and SSH remote.",
     "Author": "Shubham Bhatnagar",
-    "Version": "2.0.0",
+    "Version": "2.0.1",
     "MinimumAppVersion": "2.0.0",
     "Language": "csharp",
     "Website": "https://github.com/shubhambhatnag/zed-flow-extension",

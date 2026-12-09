@@ -43,10 +43,10 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
         if (workspaces.Count == 0)
             return [new Result { Title = "No Zed workspaces found", SubTitle = path, IcoPath = Icon }];
 
-        var filter = query.Search.Trim().ToLowerInvariant();
+        var filter = WorkspaceText.Lower(query.Search.Trim());
         var recents = history.Read();
-        return workspaces.Where(w => w.Path.ToLowerInvariant().Contains(filter, StringComparison.Ordinal))
-            .DistinctBy(w => (w.Title.Trim().ToLowerInvariant(), w.Path.Trim().ToLowerInvariant()))
+        return workspaces.Where(w => WorkspaceText.Lower(w.Path).Contains(filter, StringComparison.Ordinal))
+            .DistinctBy(w => (WorkspaceText.Lower(w.Title.Trim()), WorkspaceText.Lower(w.Path.Trim())))
             .Select(w => new Result
             {
                 Title = w.Title, SubTitle = w.Path, IcoPath = Icon, ContextData = w,

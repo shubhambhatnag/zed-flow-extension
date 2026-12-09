@@ -11,10 +11,16 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Flow.Launcher.Plugin" Version="5.0.0" ExcludeAssets="runtime" />
-    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="9.0.23" />
-    <PackageReference Include="SQLitePCLRaw.bundle_winsqlite3" Version="2.1.11" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.23" />
     <None Update="plugin.json;assets/zed.png" CopyToOutputDirectory="PreserveNewest" />
     <Compile Remove="tests/**/*.cs" />
     <InternalsVisibleTo Include="ParityTests" />
   </ItemGroup>
+  <!-- Flow runs on Windows. Keep SQLite's Windows binaries in their NuGet runtime paths. -->
+  <Target Name="ExcludeNonWindowsRuntimes" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(ResolvedFileToPublish.RuntimeIdentifier)' != '' and !$([System.String]::Copy('%(ResolvedFileToPublish.RuntimeIdentifier)').StartsWith('win'))" />
+    </ItemGroup>
+  </Target>
 </Project>

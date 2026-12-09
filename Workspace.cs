@@ -20,7 +20,7 @@ internal sealed record Workspace(string Path, string? Host = null, string? User 
             var normalized = Path.Replace('\\', '/');
             while (normalized.Contains("//", StringComparison.Ordinal))
                 normalized = normalized.Replace("//", "/");
-            return (normalized.Length > 1 ? normalized.TrimEnd('/') : normalized).ToLowerInvariant();
+            return WorkspaceText.Lower(normalized.Length > 1 ? normalized.TrimEnd('/') : normalized);
         }
     }
 
@@ -38,9 +38,7 @@ internal sealed record Workspace(string Path, string? Host = null, string? User 
         get
         {
             var name = Name is { Length: > 0 } leaf ? leaf : Path;
-            int firstLength = StringInfo.GetNextTextElementLength(name);
-            var capitalized = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name[..firstLength].ToLowerInvariant())
-                + name[firstLength..].ToLowerInvariant();
+            var capitalized = WorkspaceText.Capitalize(name);
             return IsSsh || IsWsl ? $"{capitalized} {Label}" : capitalized;
         }
     }
