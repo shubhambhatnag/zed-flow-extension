@@ -43,12 +43,28 @@ internal sealed record Workspace(string Path, string? Host = null, string? User 
         }
     }
 
-    public ProcessStartInfo GetCommand(bool fromMenu)
+    // Mirrors the branches in GetCommand: WSL uses wsl, a missing local path
+    // opened with Enter uses the file browser, everything else needs the Zed CLI.
+    public bool UsesLocalZed(bool fromMenu)
     {
-        var command = new ProcessStartInfo { UseShellExecute = false, CreateNoWindow = true };
         if (!string.IsNullOrEmpty(Host))
         {
-            command.FileName = "zed";
+            return true;
+        }
+        if (IsWslPath(Path))
+        {
+            return false;
+        }
+        return fromMenu || System.IO.Path.Exists(Path);
+    }
+
+    public ProcessStartInfo GetCommand(bool fromMenu, string zedExecutable = "zed")
+    {
+        var command = new ProcessStartInfo { UseShellExecute = false, CreateNoWindow = true };
+        string executable = string.IsNullOrWhiteSpace(zedExecutable) ? "zed" : zedExecutable;
+        if (!string.IsNullOrEmpty(Host))
+        {
+            command.FileName = executable;
             string user = string.IsNullOrEmpty(User) ? "" : User + "@";
             string port = PortText.Length == 0 ? "" : ":" + PortText;
             command.ArgumentList.Add($"ssh://{user}{Host}{port}{Path}");
@@ -67,7 +83,7 @@ internal sealed record Workspace(string Path, string? Host = null, string? User 
         }
         else
         {
-            command.FileName = "zed";
+            command.FileName = executable;
             var native = (System.IO.Path.GetPathRoot(Path) ?? "").Replace('/', '\\');
             var parts = Components;
             if (native.StartsWith(@"\\") && parts.Length != 0 && !native.EndsWith('\\'))
