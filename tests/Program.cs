@@ -19,6 +19,7 @@ internal static class Program
         {
             TestPlugin(temp);
             TestHistory(temp);
+            TestZedLocator(temp);
             Equal("i\u0307stanbul", WorkspaceText.Lower("İstanbul"), "Python dotted-I history key");
             Equal("Ος", WorkspaceText.Capitalize("ΟΣ"), "Python final sigma");
             Equal("Sseta", WorkspaceText.Capitalize("ßeta"), "Python sharp-S title");
@@ -36,12 +37,13 @@ internal static class Program
         var db = Path.Combine(temp, "with spaces;preview.sqlite");
         var settings = new Settings();
         var api = DispatchProxy.Create<IPublicAPI, TestApi>();
-        ((TestApi)(object)api).Settings = settings;
+        var testApi = (TestApi)(object)api;
+        testApi.Settings = settings;
         var metadata = new PluginMetadata();
         typeof(PluginMetadata).GetProperty(nameof(metadata.PluginSettingsDirectoryPath))!.SetValue(metadata, temp);
         var context = new PluginInitContext(metadata, api);
         var launched = new List<ProcessStartInfo>();
-        var plugin = new ZedWorkspaces.Main(launched.Add);
+        var plugin = new ZedWorkspaces.Main(launched.Add, _ => new ZedExecutableResult("zed", Array.Empty<string>()));
         plugin.Init(context);
         List<Result> Search(string text)
         {
@@ -54,10 +56,20 @@ internal static class Program
         var migrated = JsonSerializer.Deserialize<Settings>("""{"dbFilePath":"AppData/Local/Zed/db/0-nightly/db.sqlite"}""")!;
         Equal("AppData/Local/Zed/db/0-nightly/db.sqlite", migrated.DbFilePath, "Python settings key");
         Equal(settings.DbFilePath, JsonSerializer.Deserialize<Settings>("""{"dbFilePath":null}""")!.DbFilePath, "null legacy setting");
+        Equal("C:\\Tools\\zed.exe", JsonSerializer.Deserialize<Settings>("""{"zedExecutablePath":"C:\\Tools\\zed.exe"}""")!.ZedExecutablePath, "zed executable setting json");
+        Equal("", JsonSerializer.Deserialize<Settings>("""{"zedExecutablePath":null}""")!.ZedExecutablePath, "null zed executable setting");
         Equal("Zed Workspaces", typeof(Settings).Assembly.GetName().Name, "original Flow settings folder");
         var ui = (StackPanel)((UserControl)plugin.CreateSettingPanel()).Content;
-        var input = ui.Children.OfType<TextBox>().Single();
+        var inputs = ui.Children.OfType<TextBox>().ToList();
+        Equal(2, inputs.Count, "settings field count");
+        var input = inputs[0];
+        var zedInput = inputs[1];
         Equal(settings.DbFilePath, input.Text, "settings field");
+        Equal("", zedInput.Text, "zed executable setting default");
+        zedInput.Text = @"C:\Tools\zed.exe";
+        Equal(@"C:\Tools\zed.exe", settings.ZedExecutablePath, "zed executable setting edit");
+        zedInput.Text = "";
+        Equal("", settings.ZedExecutablePath, "zed executable setting clear");
         input.Text = Path.GetRelativePath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), db);
         Equal(input.Text, settings.DbFilePath, "relative path edit");
         Equal("No Zed workspaces found", Search("").Single().Title, "missing DB");
@@ -119,6 +131,34 @@ internal static class Program
         }
         CheckAction(live, false, "zed", local);
         CheckAction(live, true, "zed", live.SubTitle);
+
+        var basePlugin = plugin;
+        var resolverCalls = 0;
+        plugin = new ZedWorkspaces.Main(launched.Add, _ =>
+        {
+            resolverCalls++;
+            return new ZedExecutableResult(@"C:\Tools\zed.exe", Array.Empty<string>());
+        });
+        plugin.Init(context);
+        CheckAction(Search("my & project").Single(), false, @"C:\Tools\zed.exe", local);
+        Equal(1, resolverCalls, "resolved executable used for local workspace");
+        CheckAction(Search("Foo & Bar").Single(), false, "wsl", "--exec", "zed", "/home/me/Foo & Bar");
+        Equal(1, resolverCalls, "local Zed not resolved for WSL workspace");
+        CheckAction(Search("Remote One").Single(), false, @"C:\Tools\zed.exe", "ssh://alice@devbox:2202/home/me/Remote One");
+        Equal(2, resolverCalls, "resolved executable used for SSH workspace");
+
+        plugin = new ZedWorkspaces.Main(launched.Add, _ => new ZedExecutableResult(null, new[] { @"C:\missing\zed.exe" }));
+        plugin.Init(context);
+        var blockedRow = Search("my & project").Single();
+        var launchedBefore = launched.Count;
+        Equal(false, blockedRow.Action(new ActionContext()), "missing Zed fails without throwing");
+        Equal(launchedBefore, launched.Count, "missing Zed launches nothing");
+        Equal(true, testApi.Errors.Count > 0 &&
+                    testApi.Errors[^1].Title == "Could not find Zed" &&
+                    testApi.Errors[^1].SubTitle.Contains(@"C:\missing\zed.exe"),
+            "missing Zed shows an actionable error");
+        plugin = basePlugin;
+
         Directory.Delete(local);
         CheckAction(live, false, "file:///");
         CheckAction(live, true, "zed", live.SubTitle);
@@ -132,7 +172,7 @@ internal static class Program
         }
 
         Equal("User-only (SSH: devbox)", Search("")[0].Title, "last context action ranks first");
-        plugin = new ZedWorkspaces.Main(launched.Add);
+        plugin = new ZedWorkspaces.Main(launched.Add, _ => new ZedExecutableResult("zed", Array.Empty<string>()));
         plugin.Init(context);
         Equal("User-only (SSH: devbox)", Search("")[0].Title, "ranking after reload");
 
@@ -175,6 +215,64 @@ internal static class Program
         Equal("new-key", history.Read()[^1], "reopen promotes without duplication");
     }
 
+    private static void TestZedLocator(string temp)
+    {
+        var root = Path.Combine(temp, "locator");
+        Directory.CreateDirectory(root);
+        string Touch(string relative)
+        {
+            string path = Path.Combine(root, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "");
+            return path;
+        }
+        var home = Path.Combine(root, "home");
+        Directory.CreateDirectory(home);
+        var emptyLocal = Path.Combine(root, "empty-local");
+        var emptyPf = Path.Combine(root, "empty-pf");
+
+        var configured = Touch(Path.Combine("custom", "zed.exe"));
+        var searched = new List<string>();
+        Equal(configured, ZedLocator.Find(configured, "", emptyLocal, emptyPf, home, File.Exists, searched), "configured zed path");
+        var missing = Path.Combine(root, "missing", "zed.exe");
+        searched.Clear();
+        Equal<string?>(null, ZedLocator.Find(missing, "", emptyLocal, emptyPf, home, File.Exists, searched), "missing configured zed path");
+        Equal(true, searched.Contains(missing), "missing configured path is reported");
+
+        var relativeZed = Touch(Path.Combine("home", "tools", "zed.exe"));
+        Equal(relativeZed, ZedLocator.Find(@"tools\zed.exe", "", emptyLocal, emptyPf, home, File.Exists, new List<string>()),
+            "configured zed path relative to home");
+
+        var quotedDir = Path.Combine(root, "quoted dir");
+        var quotedZed = Touch(Path.Combine("quoted dir", "zed.exe"));
+        var pathEnv = Path.Combine(root, "missing-path") + Path.PathSeparator + "\"" + quotedDir + "\"";
+        Equal(quotedZed, ZedLocator.Find("", pathEnv, emptyLocal, emptyPf, home, File.Exists, new List<string>()),
+            "zed found on PATH");
+
+        var localRoot = Path.Combine(root, "local");
+        var localZed = Touch(Path.Combine("local", "Programs", "Zed", "bin", "zed.exe"));
+        Equal(localZed, ZedLocator.Find("", "", localRoot, emptyPf, home, File.Exists, new List<string>()),
+            "local app data bin zed.exe fallback");
+
+        var localMainRoot = Path.Combine(root, "local-main");
+        var mainZed = Touch(Path.Combine("local-main", "Programs", "Zed", "Zed.exe"));
+        Equal(mainZed, ZedLocator.Find("", "", localMainRoot, emptyPf, home, File.Exists, new List<string>()),
+            "local app data main Zed.exe fallback");
+
+        var programFilesRoot = Path.Combine(root, "pf");
+        var pfZed = Touch(Path.Combine("pf", "Zed", "bin", "zed.exe"));
+        Equal(pfZed, ZedLocator.Find("", "", emptyLocal, programFilesRoot, home, File.Exists, new List<string>()),
+            "Program Files fallback");
+
+        searched.Clear();
+        Equal<string?>(null,
+            ZedLocator.Find("", "", Path.Combine(root, "none-local"), Path.Combine(root, "none-pf"), home, File.Exists, searched),
+            "zed not found");
+        Equal(true,
+            searched.Any(p => p.EndsWith(Path.Combine("Programs", "Zed", "bin", "zed.exe"), StringComparison.OrdinalIgnoreCase)),
+            "searched list includes default install path");
+    }
+
     private static void Equal<T>(T expected, T actual, string feature)
     {
         if (!EqualityComparer<T>.Default.Equals(expected, actual))
@@ -188,6 +286,18 @@ internal static class Program
 public class TestApi : DispatchProxy
 {
     public Settings Settings { get; set; } = new();
-    protected override object? Invoke(MethodInfo? method, object?[]? args) =>
-        method?.Name == "LoadSettingJsonStorage" ? Settings : throw new NotSupportedException(method?.Name);
+    public List<(string Title, string SubTitle)> Errors { get; } = new();
+    protected override object? Invoke(MethodInfo? method, object?[]? args)
+    {
+        if (method?.Name == "LoadSettingJsonStorage")
+        {
+            return Settings;
+        }
+        if (method?.Name == "ShowMsgError")
+        {
+            Errors.Add((args![0] as string ?? "", args.Length > 1 ? args[1] as string ?? "" : ""));
+            return null;
+        }
+        throw new NotSupportedException(method?.Name);
+    }
 }

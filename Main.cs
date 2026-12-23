@@ -12,13 +12,18 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
 {
     private const string Icon = "assets/zed.png";
     private readonly Action<ProcessStartInfo> start;
+    private readonly Func<Settings, ZedExecutableResult> resolveZed;
     private RecentHistory history = null!;
     private PluginInitContext context = null!;
     private Settings settings = null!;
 
-    public Main() : this(command => Process.Start(command)?.Dispose()) { }
+    public Main() : this(command => Process.Start(command)?.Dispose(), null) { }
 
-    internal Main(Action<ProcessStartInfo> start) => this.start = start;
+    internal Main(Action<ProcessStartInfo> start, Func<Settings, ZedExecutableResult>? resolveZed = null)
+    {
+        this.start = start;
+        this.resolveZed = resolveZed ?? (settings => ZedLocator.Find(settings.ZedExecutablePath));
+    }
 
     public void Init(PluginInitContext context)
     {
@@ -63,9 +68,25 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
     private bool Open(Workspace workspace, bool fromMenu)
     {
         history.Record(workspace.RecentKey);
+        string zedExecutable = "zed";
+        if (workspace.UsesLocalZed(fromMenu))
+        {
+            ZedExecutableResult resolution = resolveZed(settings);
+            if (string.IsNullOrEmpty(resolution.Executable))
+            {
+                string searched = resolution.Searched.Count == 0
+                    ? ""
+                    : " Searched: " + string.Join("; ", resolution.Searched.Take(6)) +
+                      (resolution.Searched.Count > 6 ? "; ..." : "");
+                context.API.ShowMsgError("Could not find Zed",
+                    "Install Zed or set 'Zed Executable Path' in the plugin settings." + searched);
+                return false;
+            }
+            zedExecutable = resolution.Executable;
+        }
         try
         {
-            start(workspace.GetCommand(fromMenu));
+            start(workspace.GetCommand(fromMenu, zedExecutable));
             return true;
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
@@ -88,6 +109,21 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
                 "For Zed Preview or Nightly, use 0-preview or 0-nightly."
         });
         input.TextChanged += (_, _) => settings.DbFilePath = input.Text;
+
+        var zedInput = new TextBox { Text = settings.ZedExecutablePath };
+        panel.Children.Add(new Label
+        {
+            Content = "Zed Executable Path (optional)", Target = zedInput, Margin = new Thickness(0, 12, 0, 0)
+        });
+        panel.Children.Add(zedInput);
+        panel.Children.Add(new TextBlock
+        {
+            Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap,
+            Text = "Leave empty to find zed.exe on PATH or in the default Zed install folders " +
+                "(%LOCALAPPDATA%\\Programs\\Zed\\bin or %ProgramFiles%\\Zed\\bin). " +
+                "Set this if Flow still cannot find Zed."
+        });
+        zedInput.TextChanged += (_, _) => settings.ZedExecutablePath = zedInput.Text;
         return new UserControl { Content = panel };
     }
 }
