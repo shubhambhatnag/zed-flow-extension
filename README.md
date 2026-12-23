@@ -6,7 +6,9 @@ Type **z** to list your Zed workspaces or **z** followed by part of a path to fi
 
 ## Requirements and installation
 
-The C# plugin runs inside Flow Launcher 2.0 or later on Windows. Flow provides the .NET runtime. The plugin includes SQLite for Windows x64, x86, and ARM64 so it can read the strict tables in Zed's database on older Windows installations. The Zed CLI must be available as `zed` on Windows for local and SSH projects and inside the default WSL distribution for WSL projects.
+The C# plugin runs inside Flow Launcher 2.0 or later on Windows. Flow provides the .NET runtime. The plugin includes SQLite for Windows x64, x86, and ARM64 so it can read the strict tables in Zed's database on older Windows installations.
+
+For local Windows and SSH projects, the plugin finds the Zed CLI in this order: the optional **Zed Executable Path** setting, `zed` on PATH (including the user and machine PATH stored in the registry, which covers Flow processes started before the installer updated PATH), then the default install folders `%LOCALAPPDATA%\Programs\Zed\bin\zed.exe`, `%LOCALAPPDATA%\Programs\Zed\Zed.exe`, `%ProgramFiles%\Zed\bin\zed.exe`, and `%ProgramFiles%\Zed\Zed.exe`. If Zed still cannot be found, opening a workspace shows a clear error with the paths that were checked instead of crashing. For WSL projects, `zed` must be available inside the default WSL distribution.
 
 **Upgrading from Python with existing recents:** Run `./Save-LegacyHistory.ps1` in PowerShell before updating. The Python build kept `last_opened.json` inside the versioned plugin folder, which Flow deletes during an update. The script copies it into the plugin settings folder and keeps any history already there. For portable Flow, pass `-UserData 'C:\path\to\UserData'`. The existing database path and customized keyword carry over automatically.
 
@@ -14,7 +16,7 @@ Install a local build by entering `pm install C:\path\to\Flow.Launcher.Plugin.Ze
 
 ## Workspace behavior
 
-Each query reads Zed's SQLite database in read-only mode. Go to **Settings → Plugins → Zed Workspaces** to change **Zed Database File Path**. The default is `AppData/Local/Zed/db/0-stable/db.sqlite` relative to your home directory. Absolute paths and the `0-preview` and `0-nightly` directories also work.
+Each query reads Zed's SQLite database in read-only mode. Go to **Settings → Plugins → Zed Workspaces** to change **Zed Database File Path** or the optional **Zed Executable Path**. The database path defaults to `AppData/Local/Zed/db/0-stable/db.sqlite` relative to your home directory; absolute paths and the `0-preview` and `0-nightly` directories also work. Leave the executable path empty unless Zed is installed in a custom location and is not on PATH.
 
 - Windows projects open in Zed. For a missing local path, Enter opens the file browser root. The context menu still passes the original path to Zed.
 - Paths starting with `/home/` or `/mnt/` open in the default WSL distribution. SSH metadata takes precedence and supplies the host, optional user and optional port.
