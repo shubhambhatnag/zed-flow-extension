@@ -56,44 +56,52 @@ public sealed class Main : IPlugin, IContextMenu, ISettingProvider
             {
                 Title = w.Title, SubTitle = w.Path, IcoPath = Icon, ContextData = w,
                 Score = (recents.IndexOf(w.RecentKey) + 1) * 1000,
-                Action = _ => Open(w, fromMenu: false)
+                AsyncAction = _ => OpenAsync(w, fromMenu: false)
             }).OrderByDescending(result => result.Score).ToList();
     }
 
     public List<Result> LoadContextMenus(Result result) => result.ContextData is Workspace w
         ? [new Result { Title = $"Open in Zed {w.Label}", SubTitle = w.Path, IcoPath = Icon,
-            Action = _ => Open(w, fromMenu: true) }]
+            AsyncAction = _ => OpenAsync(w, fromMenu: true) }]
         : [];
 
-    private bool Open(Workspace workspace, bool fromMenu)
+    private async ValueTask<bool> OpenAsync(Workspace workspace, bool fromMenu)
     {
-        history.Record(workspace.RecentKey);
-        string zedExecutable = "zed";
-        if (workspace.UsesLocalZed(fromMenu))
-        {
-            ZedExecutableResult resolution = resolveZed(settings);
-            if (string.IsNullOrEmpty(resolution.Executable))
-            {
-                string searched = resolution.Searched.Count == 0
-                    ? ""
-                    : " Searched: " + string.Join("; ", resolution.Searched.Take(6)) +
-                      (resolution.Searched.Count > 6 ? "; ..." : "");
-                context.API.ShowMsgError("Could not find Zed",
-                    "Install Zed or set 'Zed Executable Path' in the plugin settings." + searched);
-                return false;
-            }
-            zedExecutable = resolution.Executable;
-        }
         try
         {
-            start(workspace.GetCommand(fromMenu, zedExecutable));
-            return true;
+            // Both the workspace and PATH entries can point to slow network shares.
+            var missing = await Task.Run(() => Launch(workspace, fromMenu));
+            if (missing is null)
+                return true;
+
+            string searched = missing.Searched.Count == 0
+                ? ""
+                : " Searched: " + string.Join("; ", missing.Searched.Take(6)) +
+                  (missing.Searched.Count > 6 ? "; ..." : "");
+            context.API.ShowMsgError("Could not find Zed",
+                "Install Zed or set 'Zed Executable Path' in the plugin settings." + searched);
+            return false;
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             context.API.ShowMsgError("Could not open workspace", ex.Message);
             return false;
         }
+    }
+
+    private ZedExecutableResult? Launch(Workspace workspace, bool fromMenu)
+    {
+        history.Record(workspace.RecentKey);
+        var command = workspace.GetCommand(fromMenu);
+        if (command.FileName == Workspace.ZedCommand)
+        {
+            var resolution = resolveZed(settings);
+            if (string.IsNullOrEmpty(resolution.Executable))
+                return resolution;
+            command.FileName = resolution.Executable;
+        }
+        start(command);
+        return null;
     }
 
     public Control CreateSettingPanel()

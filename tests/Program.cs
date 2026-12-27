@@ -123,7 +123,7 @@ internal static class Program
         void CheckAction(Result row, bool menu, params string[] expected)
         {
             var action = menu ? plugin.LoadContextMenus(row).Single() : row;
-            Equal(true, action.Action(new ActionContext()), $"action {action.Title}");
+            Equal(true, action.ExecuteAsync(new ActionContext()).AsTask().GetAwaiter().GetResult(), $"action {action.Title}");
             var command = launched[^1];
             Equal(true, identical(expected, command), $"argv for {action.Title}");
             Equal(expected[0] == "file:///", command.UseShellExecute, "shell selection");
@@ -147,11 +147,45 @@ internal static class Program
         CheckAction(Search("Remote One").Single(), false, @"C:\Tools\zed.exe", "ssh://alice@devbox:2202/home/me/Remote One");
         Equal(2, resolverCalls, "resolved executable used for SSH workspace");
 
+        // Hold the resolver open until Flow has regained control of the calling thread.
+        foreach (bool fromMenu in new[] { false, true })
+        {
+            using var entered = new ManualResetEventSlim();
+            using var resume = new ManualResetEventSlim();
+            int caller = Environment.CurrentManagedThreadId;
+            int worker = 0;
+            plugin = new ZedWorkspaces.Main(launched.Add, _ =>
+            {
+                worker = Environment.CurrentManagedThreadId;
+                entered.Set();
+                if (!resume.Wait(TimeSpan.FromSeconds(10)))
+                    throw new TimeoutException("Flow was blocked by executable discovery");
+                return new ZedExecutableResult(@"C:\Tools\zed.exe", []);
+            });
+            plugin.Init(context);
+            var result = Search("my & project").Single();
+            var action = fromMenu ? plugin.LoadContextMenus(result).Single() : result;
+            var pending = action.ExecuteAsync(new ActionContext());
+            try
+            {
+                Equal(true, entered.Wait(TimeSpan.FromSeconds(10)), "resolution started");
+                Equal(false, pending.IsCompleted, "Flow can continue during slow lookup");
+                Equal(false, caller == worker, "resolution runs off the caller thread");
+            }
+            finally
+            {
+                resume.Set();
+            }
+            Equal(true, pending.AsTask().GetAwaiter().GetResult(), "launch after slow resolution");
+            Equal(@"C:\Tools\zed.exe", launched[^1].FileName, "resolved command after slow lookup");
+        }
+
         plugin = new ZedWorkspaces.Main(launched.Add, _ => new ZedExecutableResult(null, new[] { @"C:\missing\zed.exe" }));
         plugin.Init(context);
         var blockedRow = Search("my & project").Single();
         var launchedBefore = launched.Count;
-        Equal(false, blockedRow.Action(new ActionContext()), "missing Zed fails without throwing");
+        Equal(false, blockedRow.ExecuteAsync(new ActionContext()).AsTask().GetAwaiter().GetResult(),
+            "missing Zed fails without throwing");
         Equal(launchedBefore, launched.Count, "missing Zed launches nothing");
         Equal(true, testApi.Errors.Count > 0 &&
                     testApi.Errors[^1].Title == "Could not find Zed" &&
@@ -249,6 +283,23 @@ internal static class Program
         Equal(quotedZed, ZedLocator.Find("", pathEnv, emptyLocal, emptyPf, home, File.Exists, new List<string>()),
             "zed found on PATH");
 
+        var wrapper = Touch(Path.Combine("shell", "zed"));
+        var shellDir = Path.GetDirectoryName(wrapper)!;
+        Equal(quotedZed, ZedLocator.Find("", shellDir + ";" + pathEnv, emptyLocal, emptyPf, home, File.Exists, []),
+            "extensionless script cannot shadow a later Windows CLI");
+        Equal<string?>(null, ZedLocator.Find(wrapper, "", emptyLocal, emptyPf, home, File.Exists, []),
+            "configured shell script is rejected");
+        var repeated = string.Join(';', shellDir, shellDir.ToUpperInvariant(), Path.Combine(shellDir, "."), quotedDir);
+        var probes = new List<string>();
+        searched.Clear();
+        Equal(quotedZed, ZedLocator.Find("", repeated, emptyLocal, emptyPf, home, path =>
+        {
+            probes.Add(path);
+            return File.Exists(path);
+        }, searched), "a duplicate miss does not stop the search");
+        Equal(2, probes.Count, "case and dot variants are probed just once");
+        Equal(true, probes.SequenceEqual(searched), "reported candidates match actual probes");
+
         var localRoot = Path.Combine(root, "local");
         var localZed = Touch(Path.Combine("local", "Programs", "Zed", "bin", "zed.exe"));
         Equal(localZed, ZedLocator.Find("", "", localRoot, emptyPf, home, File.Exists, new List<string>()),
@@ -256,8 +307,17 @@ internal static class Program
 
         var localMainRoot = Path.Combine(root, "local-main");
         var mainZed = Touch(Path.Combine("local-main", "Programs", "Zed", "Zed.exe"));
+        Touch(Path.Combine("local-main", "Programs", "Zed", "bin", "zed"));
         Equal(mainZed, ZedLocator.Find("", "", localMainRoot, emptyPf, home, File.Exists, new List<string>()),
             "local app data main Zed.exe fallback");
+        probes.Clear();
+        var bin = Path.Combine(localMainRoot, "Programs", "Zed", "bin");
+        Equal(mainZed, ZedLocator.Find("", bin, localMainRoot, emptyPf, home, path =>
+        {
+            probes.Add(path);
+            return File.Exists(path);
+        }, []), "skip extensionless script in default bin");
+        Equal(2, probes.Count, "PATH and default locations share one set of probes");
 
         var programFilesRoot = Path.Combine(root, "pf");
         var pfZed = Touch(Path.Combine("pf", "Zed", "bin", "zed.exe"));

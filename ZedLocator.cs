@@ -8,12 +8,10 @@ internal sealed record ZedExecutableResult(string? Executable, IReadOnlyList<str
 
 internal static class ZedLocator
 {
-    private static readonly string[] ExecutableNames = ["zed.exe", "zed"];
-
     public static ZedExecutableResult Find(string? configuredPath)
     {
         var searched = new List<string>();
-        string pathEnvironment = BuildPathEnvironment();
+        string pathEnvironment = string.IsNullOrWhiteSpace(configuredPath) ? BuildPathEnvironment() : "";
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         string homeDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -42,92 +40,64 @@ internal static class ZedLocator
                 configured = Path.Combine(homeDirectory, configured);
             }
 
-            string candidate;
-            try
-            {
-                candidate = Path.GetFullPath(configured);
-            }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-            {
-                candidate = configured;
-            }
+            string candidate = Normalize(configured);
             searched.Add(candidate);
-            return fileExists(candidate) ? candidate : null;
+            return candidate.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && fileExists(candidate)
+                ? candidate : null;
         }
 
+        // Zed installs a shell script named "zed" alongside its Windows CLI.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in Candidates(pathEnvironment, localAppData, programFiles))
+        {
+            string candidate = Normalize(path);
+            if (!seen.Add(candidate))
+                continue;
+            searched.Add(candidate);
+            if (fileExists(candidate))
+                return candidate;
+        }
+        return null;
+    }
+
+    private static IEnumerable<string> Candidates(string? pathEnvironment, string? localAppData, string? programFiles)
+    {
         if (!string.IsNullOrWhiteSpace(pathEnvironment))
         {
             foreach (string raw in pathEnvironment.Split(Path.PathSeparator,
                          StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 string directory = raw.Trim().Trim('"');
-                if (directory.Length == 0)
-                {
-                    continue;
-                }
-                foreach (string name in ExecutableNames)
-                {
-                    string? found = CheckCandidate(Path.Combine(directory, name), fileExists, searched);
-                    if (found is not null)
-                    {
-                        return found;
-                    }
-                }
+                if (directory.Length > 0)
+                    yield return Path.Combine(directory, "zed.exe");
             }
         }
 
         if (!string.IsNullOrWhiteSpace(localAppData))
         {
             string root = Path.Combine(localAppData, "Programs", "Zed");
-            foreach (string relative in new[]
-                     {
-                         Path.Combine("bin", "zed.exe"), Path.Combine("bin", "zed"), "Zed.exe", "zed.exe"
-                     })
-            {
-                string? found = CheckCandidate(Path.Combine(root, relative), fileExists, searched);
-                if (found is not null)
-                {
-                    return found;
-                }
-            }
+            yield return Path.Combine(root, "bin", "zed.exe");
+            yield return Path.Combine(root, "Zed.exe");
         }
 
         if (!string.IsNullOrWhiteSpace(programFiles))
         {
             string root = Path.Combine(programFiles, "Zed");
-            foreach (string relative in new[]
-                     {
-                         Path.Combine("bin", "zed.exe"), Path.Combine("bin", "zed"), "Zed.exe", "zed.exe"
-                     })
-            {
-                string? found = CheckCandidate(Path.Combine(root, relative), fileExists, searched);
-                if (found is not null)
-                {
-                    return found;
-                }
-            }
+            yield return Path.Combine(root, "bin", "zed.exe");
+            yield return Path.Combine(root, "Zed.exe");
         }
-
-        return null;
     }
 
-    private static string? CheckCandidate(string candidate, Func<string, bool> fileExists, ICollection<string> searched)
+    private static string Normalize(string candidate)
     {
-        string full;
         try
         {
-            full = Path.GetFullPath(candidate);
+            return Path.GetFullPath(candidate);
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            full = candidate;
+            return candidate;
         }
-        if (searched.Contains(full, StringComparer.OrdinalIgnoreCase))
-        {
-            return fileExists(full) ? full : null;
-        }
-        searched.Add(full);
-        return fileExists(full) ? full : null;
     }
 
     private static string BuildPathEnvironment()
