@@ -14,4 +14,13 @@ public sealed class Settings
 
     private const string DefaultPath = "AppData/Local/Zed/db/0-stable/db.sqlite";
     private string dbFilePath = DefaultPath;
+
+    [JsonPropertyName("zedExecutablePath")]
+    public string ZedExecutablePath
+    {
+        get => zedExecutablePath;
+        set => zedExecutablePath = value ?? "";
+    }
+
+    private string zedExecutablePath = "";
 }

@@ -43,12 +43,14 @@ internal sealed record Workspace(string Path, string? Host = null, string? User 
         }
     }
 
+    public const string ZedCommand = "zed";
+
     public ProcessStartInfo GetCommand(bool fromMenu)
     {
         var command = new ProcessStartInfo { UseShellExecute = false, CreateNoWindow = true };
         if (!string.IsNullOrEmpty(Host))
         {
-            command.FileName = "zed";
+            command.FileName = ZedCommand;
             string user = string.IsNullOrEmpty(User) ? "" : User + "@";
             string port = PortText.Length == 0 ? "" : ":" + PortText;
             command.ArgumentList.Add($"ssh://{user}{Host}{port}{Path}");
@@ -67,7 +69,7 @@ internal sealed record Workspace(string Path, string? Host = null, string? User 
         }
         else
         {
-            command.FileName = "zed";
+            command.FileName = ZedCommand;
             var native = (System.IO.Path.GetPathRoot(Path) ?? "").Replace('/', '\\');
             var parts = Components;
             if (native.StartsWith(@"\\") && parts.Length != 0 && !native.EndsWith('\\'))
